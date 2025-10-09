@@ -98,28 +98,69 @@ class BTree:
         if not node.is_leaf:
             self._traverse_helper(node.children[i], result)
 
+    @staticmethod
+    def split(node, btree):
+        # check if node has to be divided
+        if len(node.keys) <= node.t:
+            return
 
-    def compensate_and_merge(self, node):
-        if node == self.root:
-            return
+        # Create a new node
+        new_node = BTreeNode(node.t, btree.index_for_node, ancestor=node.ancestor, is_leaf=node.is_leaf)
+        btree.index_for_node += 1
+
+        # get middle item
+        middle_index = len(node.keys) // 2
+        middle_key = node.keys[middle_index]
+        middle_offset = node.offsets[middle_index]
+
+        # move right items to new node
+        new_node.keys = node.keys[middle_index + 1:]
+        new_node.offsets = node.offsets[middle_index + 1:]
+
+        # if node is not a leaf, move children to a new node
+        if not node.is_leaf:
+            new_node.children = node.children[middle_index + 1:]
+            for child in new_node.children:
+                child_node = btree.read_node_from_drive(child)
+                child_node.ancestor = new_node.index
+                btree.write_node_to_drive(child_node)
+
+        # cut moved data
+        node.keys = node.keys[:middle_index]
+        node.offsets = node.offsets[:middle_index]
+        if not node.is_leaf:
+            node.children = node.children[:middle_index + 1]
+
+        # create new root
         if node.ancestor is None:
+            new_root = BTreeNode(node.t, btree.index_for_node, is_leaf=False)
+            btree.index_for_node += 1
+            new_root.keys = [middle_key]
+            new_root.offsets = [middle_offset]
+            new_root.children = [node.index, new_node.index]
+            node.ancestor = new_root.index
+            new_node.ancestor = new_root.index
+            btree.root = new_root.index
+            btree.write_node_to_drive(new_root)
+            btree.write_node_to_drive(node)
+            btree.write_node_to_drive(new_node)
             return
-        if len(node.keys) <= self.t // 2:
-            # print("Compensating/merging...")
-            ancestor_node = self.read_node_from_drive(node.ancestor)
-            left, right = BTreeNode.get_node_sibling(node, ancestor_node, self)
-            middle_index = ancestor_node.children.index(node.index) - 1
-            if BTreeNode.compensation_delete(left, right, node, ancestor_node, middle_index, self):
-                return
-            if left is not None and len(left.keys) + len(node.keys) < self.t:
-                middle_index = ancestor_node.children.index(left.index) - 1
-                BTreeNode.merge(left, node, ancestor_node, middle_index + 1, self)
-            elif right is not None and len(right.keys) + len(node.keys) < self.t:
-                middle_index = ancestor_node.children.index(right.index) - 1
-                BTreeNode.merge(node, right, ancestor_node, middle_index, self)
-            # print("After compensation/merge...")
-            # self.display()
-            self.compensate_and_merge(ancestor_node)
+
+        # move middle key to ancestor node
+        ancestor = btree.read_node_from_drive(node.ancestor)
+        insert_position = 0
+        while insert_position < len(ancestor.keys) and ancestor.keys[insert_position] < middle_key:
+            insert_position += 1
+
+        ancestor.keys.insert(insert_position, middle_key)
+        ancestor.offsets.insert(insert_position, middle_offset)
+        ancestor.children.insert(insert_position + 1, new_node.index)
+
+        new_node.ancestor = ancestor.index
+        btree.write_node_to_drive(node)
+        btree.write_node_to_drive(new_node)
+        btree.write_node_to_drive(ancestor)
+        BTreeNode.split(ancestor, btree)
 
     def write_node_to_drive(self, node):
         with open(f"tree_structure/{node.index}.txt", "w") as f:
@@ -130,6 +171,30 @@ class BTree:
             f.write(str(node.offsets)+ '\n')
             f.write(str(node.children)+ '\n')
         self.write_operations += 1
+
+    def read_node_from_drive(self, node_index):
+        if node_index is None:
+            return None
+
+        self.read_operations += 1
+        with open(f"tree_structure/{node_index}.txt", "r") as f:
+            t = int(f.readline().strip())
+            node = BTreeNode(t, node_index)
+            anc = f.readline().strip()
+            if anc == "None":
+                node.ancestor = None
+            else:
+                node.ancestor = int(anc)
+            node.is_leaf = True if f.readline().strip() == "True" else False
+            line = f.readline().strip()
+            node.keys = [] if line == "[]" else list(map(int, line.strip()[1:-1].split(',')))
+            line = f.readline().strip()
+            node.offsets = [] if line == "[]" else list(map(int, line.strip()[1:-1].split(',')))
+            line = f.readline().strip()
+            node.children = [] if line == "[]" else list(map(int, line.strip()[1:-1].split(',')))
+            self.read_operations += 1
+            return node
+
 
     def insert_to_main_file(self, key, value):
         with open(self.main_file_path, 'a') as f:
