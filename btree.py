@@ -458,6 +458,35 @@ class BTree:
 
         return self.search(k, node.children[i])
 
+    def insert(self, key, value, loading_file=False):
+        node, status = self.search(key)
+        if status == "found":
+            return
+
+        if node is None:
+            node = self.read_node_from_drive(self.root)
+
+        # insert new key if node is not full
+        if len(node.keys) <= self.t:
+            if not loading_file:
+                value = self.insert_to_main_file(key, value)
+            self.insert_into_node(key, value, node)
+
+        if len(node.keys) > self.t:
+            # overflow
+            # try compensation
+            ancestor_node = self.read_node_from_drive(node.ancestor)
+            left, right = BTreeNode.get_node_sibling(node, ancestor_node, self)
+            if ancestor_node is not None:
+                if BTreeNode.compensation_insert(left, right, node, ancestor_node, ancestor_node.children.index(node.index) - 1, self):
+                    return
+            # compensation impossible
+            # make a split
+            BTreeNode.split(node, self)
+        else:
+            self.write_node_to_drive(node)
+
+
     def write_node_to_drive(self, node):
         with open(f"tree_structure/{node.index}.txt", "w") as f:
             f.write(str(node.t) + '\n')
