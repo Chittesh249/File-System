@@ -62,6 +62,22 @@ class BTreeNode:
                 return True
         return False
 
+    @staticmethod
+    def get_node_sibling(node, ancestor_node, btree):
+        if ancestor_node is None:
+            return None, None
+        if len(ancestor_node.children) == 1:
+            return None, None
+
+        this_index = ancestor_node.children.index(node.index)
+        if this_index == 0:
+            return None, BTree.read_node_from_drive(btree, ancestor_node.children[this_index + 1])
+        elif this_index == len(ancestor_node.children) - 1:
+            return BTree.read_node_from_drive(btree, ancestor_node.children[this_index - 1]), None
+        else:
+            return BTree.read_node_from_drive(btree, ancestor_node.children[this_index - 1]), BTree.read_node_from_drive(btree, ancestor_node.children[this_index + 1])
+
+
 
 
 
@@ -161,6 +177,22 @@ class BTree:
         btree.write_node_to_drive(new_node)
         btree.write_node_to_drive(ancestor)
         BTreeNode.split(ancestor, btree)
+
+    def search(self, k, node_index=None):
+        if node_index is None:
+            node_index = self.root
+        node = self.read_node_from_drive(node_index)
+        i = 0
+        while i < len(node.keys) and k > node.keys[i]:
+            i += 1
+
+        if i < len(node.keys) and node.keys[i] == k:
+            return node, "found"
+
+        if node.is_leaf:
+            return node, "not found"
+
+        return self.search(k, node.children[i])
 
     def write_node_to_drive(self, node):
         with open(f"tree_structure/{node.index}.txt", "w") as f:
