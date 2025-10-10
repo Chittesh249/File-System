@@ -560,4 +560,10 @@ class BTree:
 
         node.keys.insert(i, key)
         node.offsets.insert(i, offset)
+        
+
+    @staticmethod
+    def delete_node(node):
+        os.remove(f"tree_structure/{node.index}.txt")
+        del node
 
