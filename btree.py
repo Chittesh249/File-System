@@ -527,6 +527,27 @@ class BTree:
             f.write("1: " + str(key) + ": " + str(value) + "\n")
         return offset
 
+    def delete_from_main_file(self, value):
+        with open(self.main_file_path, 'r+') as f:
+            f.seek(value)
+            line = f.readline()
+            print(f"Original line: {line}")
+
+            new_line = line.replace('1', '0', 1)
+            print(f"Modified line: {new_line}")
+
+            f.seek(value)
+            f.write(new_line)
+
+    def display(self, node=None, level=0, offsets=True):
+        if node is None:
+            node = self.read_node_from_drive(self.root)
+
+        print("-" * level + str(node.keys) + (str(node.offsets) if offsets else "") + " Children: " + str(len(node.children)))
+        for child in node.children:
+            child_node = self.read_node_from_drive(child)
+            self.display(child_node, level + 1, offsets)
+
     @staticmethod
     def insert_into_node(key, offset, node):
         i = 0
