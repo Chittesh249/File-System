@@ -527,6 +527,12 @@ class BTree:
             f.write("1: " + str(key) + ": " + str(value) + "\n")
         return offset
 
+    def read_from_main_file(self, offset):
+        with open(self.main_file_path, 'r') as f:
+            f.seek(offset)
+            _, _, value = f.readline().strip().split(':')
+            return value
+
     def delete_from_main_file(self, value):
         with open(self.main_file_path, 'r+') as f:
             f.seek(value)
