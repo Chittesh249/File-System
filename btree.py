@@ -10,45 +10,6 @@ class BTreeNode:
         self.is_leaf = is_leaf
 
 
-    @staticmethod
-    def compensate(left, right, ancestor, middle_index, btree, operation="insert"):
-        keys = []
-        offsets = []
-        children = []
-
-        split_index = left.t if operation == "insert" else left.t // 2
-        if operation == "delete" and split_index % 2 == 1:
-            split_index += 1
-
-        # add items in right order
-        keys.extend(left.keys)
-        offsets.extend(left.offsets)
-        children.extend(left.children)
-        keys.append(ancestor.keys[middle_index])
-        offsets.append(ancestor.offsets[middle_index])
-        keys.extend(right.keys)
-        offsets.extend(right.offsets)
-        children.extend(right.children)
-
-        # fill left page
-        left.keys = keys[:split_index]
-        left.offsets = offsets[:split_index]
-        left.children = children[:split_index + 1]
-
-        # fill middle index
-        ancestor.keys[middle_index] = keys[split_index]
-        ancestor.offsets[middle_index] = offsets[split_index]
-
-        # fill right page
-        right.keys = keys[split_index + 1:]
-        right.offsets = offsets[split_index + 1:]
-        right.children = children[split_index + 1:]
-
-        # save modified modes
-        BTree.write_node_to_drive(btree, left)
-        BTree.write_node_to_drive(btree, right)
-        BTree.write_node_to_drive(btree, ancestor)
-
     def compensation_insert(left, right, node, ancestor_node, middle_index, btree):
         if left is None and right is None:
             return False
@@ -377,70 +338,6 @@ class BTree:
                 node = ancestor
             # No successor found (key is the largest in the tree)
             return None, None, None
-
-    @staticmethod
-    def split(node, btree):
-        # check if node has to be divided
-        if len(node.keys) <= node.t:
-            return
-
-        # Create a new node
-        new_node = BTreeNode(node.t, btree.index_for_node, ancestor=node.ancestor, is_leaf=node.is_leaf)
-        btree.index_for_node += 1
-
-        # get middle item
-        middle_index = len(node.keys) // 2
-        middle_key = node.keys[middle_index]
-        middle_offset = node.offsets[middle_index]
-
-        # move right items to new node
-        new_node.keys = node.keys[middle_index + 1:]
-        new_node.offsets = node.offsets[middle_index + 1:]
-
-        # if node is not a leaf, move children to a new node
-        if not node.is_leaf:
-            new_node.children = node.children[middle_index + 1:]
-            for child in new_node.children:
-                child_node = btree.read_node_from_drive(child)
-                child_node.ancestor = new_node.index
-                btree.write_node_to_drive(child_node)
-
-        # cut moved data
-        node.keys = node.keys[:middle_index]
-        node.offsets = node.offsets[:middle_index]
-        if not node.is_leaf:
-            node.children = node.children[:middle_index + 1]
-
-        # create new root
-        if node.ancestor is None:
-            new_root = BTreeNode(node.t, btree.index_for_node, is_leaf=False)
-            btree.index_for_node += 1
-            new_root.keys = [middle_key]
-            new_root.offsets = [middle_offset]
-            new_root.children = [node.index, new_node.index]
-            node.ancestor = new_root.index
-            new_node.ancestor = new_root.index
-            btree.root = new_root.index
-            btree.write_node_to_drive(new_root)
-            btree.write_node_to_drive(node)
-            btree.write_node_to_drive(new_node)
-            return
-
-        # move middle key to ancestor node
-        ancestor = btree.read_node_from_drive(node.ancestor)
-        insert_position = 0
-        while insert_position < len(ancestor.keys) and ancestor.keys[insert_position] < middle_key:
-            insert_position += 1
-
-        ancestor.keys.insert(insert_position, middle_key)
-        ancestor.offsets.insert(insert_position, middle_offset)
-        ancestor.children.insert(insert_position + 1, new_node.index)
-
-        new_node.ancestor = ancestor.index
-        btree.write_node_to_drive(node)
-        btree.write_node_to_drive(new_node)
-        btree.write_node_to_drive(ancestor)
-        BTreeNode.split(ancestor, btree)
 
     def search(self, k, node_index=None):
         if node_index is None:
